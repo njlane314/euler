@@ -1,0 +1,75 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")/.."
+
+next_problem() {
+    last_problem="$(find . -maxdepth 1 -type d -name '[0-9][0-9][0-9]' -exec basename {} \; | sort -n | tail -n 1)"
+    if [ -z "$last_problem" ]; then
+        printf '000'
+    else
+        awk -v n="$last_problem" 'BEGIN { printf "%03d", n + 1 }'
+    fi
+}
+
+case "${1:-}" in
+    -h|--help)
+        printf '%s\n' 'Usage: ./new [number] ["title"]'
+        exit 0
+        ;;
+esac
+
+problem="${1:-}"
+title=""
+
+if [ $# -gt 0 ]; then
+    case "$1" in
+        *[!0-9]*)
+            problem="$(next_problem)"
+            title="$*"
+            ;;
+        *)
+            problem="$1"
+            shift
+            title="$*"
+            ;;
+    esac
+fi
+
+case "$problem" in
+    '')
+        problem="$(next_problem)"
+        ;;
+    *[!0-9]*)
+        echo "Problem must be numeric, for example: ./new 002" >&2
+        exit 1
+        ;;
+esac
+
+problem="$(awk -v n="$problem" 'BEGIN { printf "%03d", n }')"
+problem_comment="${title:-TODO}"
+
+if [ -e "$problem" ]; then
+    echo "Problem directory already exists: $problem" >&2
+    exit 1
+fi
+
+mkdir "$problem"
+
+awk -v title="$problem_comment" '
+    {
+        while ((index_at = index($0, "@@PROBLEM_TITLE@@")) > 0) {
+            $0 = substr($0, 1, index_at - 1) title substr($0, index_at + 17)
+        }
+        print
+    }
+' tools/templates/main.hs > "$problem/main.hs"
+
+printf '%s\n' 'include ../problem.mk' > "$problem/Makefile"
+
+printf 'Created %s' "$problem"
+if [ -n "$title" ]; then
+    printf ' (%s)' "$title"
+fi
+printf '\n'
+printf 'Open it with: cd %s\n' "$problem"

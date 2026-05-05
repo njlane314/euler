@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")/.."
+
+status=0
+
+for problem in $(find . -maxdepth 1 -type d -name '[0-9][0-9][0-9]' -exec basename {} \; | sort); do
+    expected="$(sed -n 's/^[[:space:]]*\/\/ Solution:[[:space:]]*//p' "$problem/main.c" | tail -n 1)"
+    if [ "$expected" = "TODO" ]; then
+        printf '%s -> TODO\n' "$problem"
+        continue
+    fi
+
+    if ! make -s PROBLEM="$problem" >/dev/null; then
+        printf '%s -> build failed\n' "$problem"
+        status=1
+        continue
+    fi
+
+    if ! solution="$(./build/"$problem")"; then
+        printf '%s -> run failed\n' "$problem"
+        status=1
+        continue
+    fi
+
+    if [ -n "$expected" ] && [ "$solution" != "$expected" ]; then
+        printf '%s -> expected %s, got %s\n' "$problem" "$expected" "$solution"
+        status=1
+        continue
+    fi
+
+    printf '%s -> %s\n' "$problem" "$solution"
+done
+
+exit "$status"
